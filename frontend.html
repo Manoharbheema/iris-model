@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Iris Flower Prediction</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col items-center py-8">
+    <div class="flex flex-col md:flex-row gap-8 w-full justify-center items-start max-w-4xl">
+        <!-- Prediction Form -->
+        <div class="w-full max-w-md bg-white rounded-lg shadow-md p-8">
+            <h1 class="text-2xl font-bold text-center mb-6 text-indigo-700">Iris Flower Prediction</h1>
+            <form id="prediction-form" class="space-y-4">
+                <label class="block">
+                    <span class="text-gray-700">Sepal Length</span>
+                    <input type="number" step="any" id="sepal_length" required class="mt-1 block w-full rounded border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500"/>
+                </label>
+                <label class="block">
+                    <span class="text-gray-700">Sepal Width</span>
+                    <input type="number" step="any" id="sepal_width" required class="mt-1 block w-full rounded border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500"/>
+                </label>
+                <label class="block">
+                    <span class="text-gray-700">Petal Length</span>
+                    <input type="number" step="any" id="petal_length" required class="mt-1 block w-full rounded border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500"/>
+                </label>
+                <label class="block">
+                    <span class="text-gray-700">Petal Width</span>
+                    <input type="number" step="any" id="petal_width" required class="mt-1 block w-full rounded border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500"/>
+                </label>
+                <button type="submit" class="w-full bg-indigo-600 text-white py-2 rounded hover:bg-indigo-700 transition">Predict Class</button>
+            </form>
+            <h2 id="result" class="text-center mt-4 text-lg font-semibold"></h2>
+            <div id="prediction-image" class="mt-4 flex flex-col items-center"></div>
+        </div>
+
+        <!-- Class Measurements Form -->
+        <div class="w-full max-w-md bg-white rounded-lg shadow-md p-8">
+            <h1 class="text-2xl font-bold text-center mb-6 text-indigo-700">Get Class Measurements</h1>
+            <form id="class-form" class="space-y-4">
+                <label class="block">
+                    <span class="text-gray-700">Class Name</span>
+                    <input type="text" id="class_name" required placeholder="e.g. setosa" class="mt-1 block w-full rounded border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500"/>
+                </label>
+                <button type="submit" class="w-full bg-indigo-600 text-white py-2 rounded hover:bg-indigo-700 transition">Get Measurements</button>
+            </form>
+            <h2 id="class-result" class="text-center mt-4 text-lg font-semibold"></h2>
+            <div id="measurements" class="mt-4"></div>
+            <div id="class-image" class="mt-4 flex flex-col items-center"></div>
+        </div>
+    </div>
+
+    <script>
+        // Prediction form submit handler
+        document.getElementById('prediction-form').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const features = [
+                parseFloat(document.getElementById('sepal_length').value),
+                parseFloat(document.getElementById('sepal_width').value),
+                parseFloat(document.getElementById('petal_length').value),
+                parseFloat(document.getElementById('petal_width').value)
+            ];
+            const resultEl = document.getElementById('result');
+            const imageDiv = document.getElementById('prediction-image');
+            
+            // Clear previous results
+            resultEl.textContent = 'Predicting...';
+            resultEl.classList.remove('text-red-600', 'text-green-600');
+            imageDiv.innerHTML = '';
+            
+            try {
+                // Get prediction
+                const predictionResponse = await fetch('http://127.0.0.1:5000/predict', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({features})
+                });
+                const predictionData = await predictionResponse.json();
+                
+                if (predictionResponse.ok) {
+                    resultEl.textContent = 'Predicted class: ' + predictionData.prediction;
+                    resultEl.classList.remove('text-red-600');
+                    resultEl.classList.add('text-green-600');
+                    
+                    // Get image URL for the predicted class
+                    const imageResponse = await fetch('http://127.0.0.1:5000/get_measurements', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({class_name: predictionData.prediction})
+                    });
+                    const imageData = await imageResponse.json();
+                    
+                    // Display image
+                    imageDiv.innerHTML = '<h3 class="font-semibold mb-2">Image:</h3>';
+                    if (imageData.image_url) {
+                        const img = document.createElement('img');
+                        img.src = imageData.image_url;
+                        img.alt = predictionData.prediction;
+                        img.className = "rounded shadow max-w-xs";
+                        img.onerror = function() {
+                            this.parentNode.innerHTML += '<p class="text-red-500">Image not found</p>';
+                        };
+                        imageDiv.appendChild(img);
+                    } else {
+                        imageDiv.innerHTML += '<p class="text-gray-500">No image available</p>';
+                    }
+                } else {
+                    resultEl.textContent = 'Error: ' + predictionData.error;
+                    resultEl.classList.remove('text-green-600');
+                    resultEl.classList.add('text-red-600');
+                }
+            } catch (error) {
+                resultEl.textContent = 'Error: ' + error.message;
+                resultEl.classList.remove('text-green-600');
+                resultEl.classList.add('text-red-600');
+            }
+        });
+
+        // Class measurements form submit handler
+        document.getElementById('class-form').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const className = document.getElementById('class_name').value.trim();
+            const response = await fetch('http://127.0.0.1:5000/get_measurements', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({class_name: className})
+            });
+            const data = await response.json();
+            const classResultEl = document.getElementById('class-result');
+            const measurementsDiv = document.getElementById('measurements');
+            const imageDiv = document.getElementById('class-image');
+            if (response.ok) {
+                classResultEl.textContent = 'Class: ' + data.class_name;
+                classResultEl.classList.remove('text-red-600');
+                classResultEl.classList.add('text-green-600');
+                // Display measurements
+                measurementsDiv.innerHTML = '<h3 class="font-semibold mb-2">Sample Measurements (first 5):</h3>';
+                const list = document.createElement('ul');
+                list.className = "list-disc list-inside space-y-1";
+                data.measurements.forEach(measurement => {
+                    const item = document.createElement('li');
+                    item.textContent = measurement.join(', ');
+                    list.appendChild(item);
+                });
+                measurementsDiv.appendChild(list);
+                // Display image
+                imageDiv.innerHTML = '<h3 class="font-semibold mb-2">Image:</h3>';
+                if (data.image_url) {
+                    const img = document.createElement('img');
+                    img.src = data.image_url;
+                    img.alt = data.class_name;
+                    img.className = "rounded shadow max-w-xs";
+                    imageDiv.appendChild(img);
+                } else {
+                    imageDiv.innerHTML += '<p>No image available</p>';
+                }
+            } else {
+                classResultEl.textContent = 'Error: ' + data.error;
+                classResultEl.classList.remove('text-green-600');
+                classResultEl.classList.add('text-red-600');
+                measurementsDiv.innerHTML = '';
+                imageDiv.innerHTML = '';
+            }
+        });
+    </script>
+</body>
+</html>
